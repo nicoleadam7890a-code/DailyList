@@ -7,14 +7,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.example.dailylist.ui.model.DueBucket
-import com.example.dailylist.ui.model.SampleTasks
 import com.example.dailylist.ui.model.TaskFilter
 import com.example.dailylist.ui.model.TodoCategory
 import com.example.dailylist.ui.model.TodoItem
 import com.example.dailylist.ui.model.TodoPriority
 
 data class TodoUiState(
-    val tasks: List<TodoItem> = SampleTasks.initial(),
+    val tasks: List<TodoItem> = emptyList(),
     val selectedFilter: TaskFilter = TaskFilter.ALL,
     val selectedCategory: TodoCategory? = null,
     val searchQuery: String = "",
