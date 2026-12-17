@@ -1,0 +1,267 @@
+package com.example.dailylist.ui.state
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.example.dailylist.ui.model.DueBucket
+import com.example.dailylist.ui.model.SampleTasks
+import com.example.dailylist.ui.model.TaskFilter
+import com.example.dailylist.ui.model.TodoCategory
+import com.example.dailylist.ui.model.TodoItem
+import com.example.dailylist.ui.model.TodoPriority
+
+data class TodoUiState(
+    val tasks: List<TodoItem> = SampleTasks.initial(),
+    val selectedFilter: TaskFilter = TaskFilter.ALL,
+    val selectedCategory: TodoCategory? = null,
+    val searchQuery: String = "",
+    val isSearchVisible: Boolean = false,
+    val isCompletedExpanded: Boolean = true,
+    val editingTask: TodoItem? = null,
+    val isEditorSheetOpen: Boolean = false
+) {
+    val todayTasks: List<TodoItem>
+        get() = tasks.filter { it.dueBucket == DueBucket.TODAY }
+
+    val todayCompletedCount: Int
+        get() = todayTasks.count { it.isCompleted }
+
+    val todayTotalCount: Int
+        get() = todayTasks.size
+
+    val todayProgress: Float
+        get() = if (todayTotalCount == 0) 0f else todayCompletedCount.toFloat() / todayTotalCount.toFloat()
+
+    val remainingTodayCount: Int
+        get() = (todayTotalCount - todayCompletedCount).coerceAtLeast(0)
+
+    val hasActiveFilters: Boolean
+        get() = selectedFilter != TaskFilter.ALL || selectedCategory != null || searchQuery.isNotBlank()
+
+    fun countFor(filter: TaskFilter): Int = when (filter) {
+        TaskFilter.ALL -> tasks.count { !it.isCompleted }
+        TaskFilter.TODAY -> tasks.count { !it.isCompleted && it.dueBucket == DueBucket.TODAY }
+        TaskFilter.UPCOMING -> tasks.count {
+            !it.isCompleted && (it.dueBucket == DueBucket.TOMORROW || it.dueBucket == DueBucket.UPCOMING)
+        }
+        TaskFilter.COMPLETED -> tasks.count { it.isCompleted }
+    }
+
+    val filteredTasks: List<TodoItem>
+        get() {
+            val query = searchQuery.trim()
+            return tasks
+                .asSequence()
+                .filter { task ->
+                    when (selectedFilter) {
+                        TaskFilter.ALL -> true
+                        TaskFilter.TODAY -> task.dueBucket == DueBucket.TODAY
+                        TaskFilter.UPCOMING ->
+                            task.dueBucket == DueBucket.TOMORROW || task.dueBucket == DueBucket.UPCOMING
+                        TaskFilter.COMPLETED -> task.isCompleted
+                    }
+                }
+                .filter { task ->
+                    selectedCategory == null || task.category == selectedCategory
+                }
+                .filter { task ->
+                    query.isEmpty() ||
+                        task.title.contains(query, ignoreCase = true) ||
+                        task.notes.contains(query, ignoreCase = true) ||
+                        task.category.label.contains(query, ignoreCase = true)
+                }
+                .sortedWith(
+                    compareBy<TodoItem>(
+                        { it.isCompleted },
+                        { !it.isPinned },
+                        { it.priority.sortOrder },
+                        { it.dueBucket.ordinal }
+                    )
+                )
+                .toList()
+        }
+
+    val activeTasks: List<TodoItem>
+        get() = filteredTasks.filter { !it.isCompleted }
+
+    val completedTasks: List<TodoItem>
+        get() = filteredTasks.filter { it.isCompleted }
+}
+
+data class DeletedTaskSnapshot(
+    val task: TodoItem,
+    val originalIndex: Int
+)
+
+@Stable
+class TodoListStateHolder(
+    initialState: TodoUiState = TodoUiState()
+) {
+    var uiState by mutableStateOf(initialState)
+        private set
+
+    fun selectFilter(filter: TaskFilter) {
+        uiState = uiState.copy(selectedFilter = filter)
+    }
+
+    fun selectCategory(category: TodoCategory?) {
+        val next = if (uiState.selectedCategory == category) null else category
+        uiState = uiState.copy(selectedCategory = next)
+    }
+
+    fun toggleSearch(visible: Boolean? = null) {
+        val nextVisible = visible ?: !uiState.isSearchVisible
+        uiState = uiState.copy(
+            isSearchVisible = nextVisible,
+            searchQuery = if (nextVisible) uiState.searchQuery else ""
+        )
+    }
+
+    fun updateSearchQuery(query: String) {
+        uiState = uiState.copy(searchQuery = query)
+    }
+
+    fun toggleCompletedSection() {
+        uiState = uiState.copy(isCompletedExpanded = !uiState.isCompletedExpanded)
+    }
+
+    fun toggleTaskCompletion(taskId: String) {
+        uiState = uiState.copy(
+            tasks = uiState.tasks.map { task ->
+                if (task.id == taskId) task.copy(isCompleted = !task.isCompleted) else task
+            }
+        )
+    }
+
+    fun togglePin(taskId: String) {
+        uiState = uiState.copy(
+            tasks = uiState.tasks.map { task ->
+                if (task.id == taskId) task.copy(isPinned = !task.isPinned) else task
+            }
+        )
+    }
+
+    fun toggleSubTask(taskId: String, subTaskId: String) {
+        uiState = uiState.copy(
+            tasks = uiState.tasks.map { task ->
+                if (task.id == taskId) {
+                    task.copy(
+                        subtasks = task.subtasks.map { sub ->
+                            if (sub.id == subTaskId) sub.copy(isDone = !sub.isDone) else sub
+                        }
+                    )
+                } else {
+                    task
+                }
+            }
+        )
+    }
+
+    fun openNewTaskEditor() {
+        val defaultCategory = uiState.selectedCategory ?: TodoCategory.PERSONAL
+        val defaultBucket = when (uiState.selectedFilter) {
+            TaskFilter.UPCOMING -> DueBucket.TOMORROW
+            else -> DueBucket.TODAY
+        }
+        uiState = uiState.copy(
+            editingTask = TodoItem(
+                title = "",
+                priority = TodoPriority.NONE,
+                category = defaultCategory,
+                dueBucket = defaultBucket
+            ),
+            isEditorSheetOpen = true
+        )
+    }
+
+    fun openEditTaskEditor(task: TodoItem) {
+        uiState = uiState.copy(
+            editingTask = task,
+            isEditorSheetOpen = true
+        )
+    }
+
+    fun dismissEditor() {
+        uiState = uiState.copy(
+            editingTask = null,
+            isEditorSheetOpen = false
+        )
+    }
+
+    fun saveTask(draft: TodoItem) {
+        val trimmedTitle = draft.title.trim()
+        if (trimmedTitle.isEmpty()) return
+
+        val cleanedTask = draft.copy(
+            title = trimmedTitle,
+            notes = draft.notes.trim(),
+            subtasks = draft.subtasks.filter { it.title.isNotBlank() }.map {
+                it.copy(title = it.title.trim())
+            }
+        )
+
+        val exists = uiState.tasks.any { it.id == cleanedTask.id }
+        val updatedTasks = if (exists) {
+            uiState.tasks.map { if (it.id == cleanedTask.id) cleanedTask else it }
+        } else {
+            listOf(cleanedTask) + uiState.tasks
+        }
+
+        uiState = uiState.copy(
+            tasks = updatedTasks,
+            editingTask = null,
+            isEditorSheetOpen = false
+        )
+    }
+
+    fun deleteTask(taskId: String): DeletedTaskSnapshot? {
+        val index = uiState.tasks.indexOfFirst { it.id == taskId }
+        if (index < 0) return null
+        val target = uiState.tasks[index]
+        uiState = uiState.copy(
+            tasks = uiState.tasks.filterNot { it.id == taskId },
+            editingTask = if (uiState.editingTask?.id == taskId) null else uiState.editingTask,
+            isEditorSheetOpen = if (uiState.editingTask?.id == taskId) false else uiState.isEditorSheetOpen
+        )
+        return DeletedTaskSnapshot(task = target, originalIndex = index)
+    }
+
+    fun restoreDeletedTask(snapshot: DeletedTaskSnapshot) {
+        if (uiState.tasks.any { it.id == snapshot.task.id }) return
+        val mutable = uiState.tasks.toMutableList()
+        val insertIndex = snapshot.originalIndex.coerceIn(0, mutable.size)
+        mutable.add(insertIndex, snapshot.task)
+        uiState = uiState.copy(tasks = mutable)
+    }
+
+    fun clearCompleted(): List<TodoItem> {
+        val removed = uiState.tasks.filter { it.isCompleted }
+        if (removed.isEmpty()) return emptyList()
+        uiState = uiState.copy(tasks = uiState.tasks.filterNot { it.isCompleted })
+        return removed
+    }
+
+    fun restoreTasks(tasksToRestore: List<TodoItem>) {
+        if (tasksToRestore.isEmpty()) return
+        val existingIds = uiState.tasks.mapTo(HashSet()) { it.id }
+        val toAdd = tasksToRestore.filterNot { it.id in existingIds }
+        uiState = uiState.copy(tasks = uiState.tasks + toAdd)
+    }
+
+    fun clearFilters() {
+        uiState = uiState.copy(
+            selectedFilter = TaskFilter.ALL,
+            selectedCategory = null,
+            searchQuery = "",
+            isSearchVisible = false
+        )
+    }
+}
+
+@Composable
+fun rememberTodoListStateHolder(
+    initialState: TodoUiState = TodoUiState()
+): TodoListStateHolder = remember { TodoListStateHolder(initialState) }
