@@ -85,6 +85,18 @@ class TodoListStateTest {
     }
 
     @Test
+    fun `saveTask ignores a blank task title`() {
+        val holder = TodoListStateHolder(TodoUiState(tasks = emptyList()))
+        holder.openNewTaskEditor()
+        val draft = holder.uiState.editingTask!!
+
+        holder.saveTask(draft.copy(title = "   "))
+
+        assertTrue(holder.uiState.tasks.isEmpty())
+        assertTrue(holder.uiState.isEditorSheetOpen)
+    }
+
+    @Test
     fun `toggleTaskCompletion and deleteTask with undo work as expected`() {
         val holder = TodoListStateHolder(
             TodoUiState(
