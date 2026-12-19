@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import com.example.dailylist.ui.model.DueBucket
 import com.example.dailylist.ui.model.TaskFilter
 import com.example.dailylist.ui.model.TodoCategory
@@ -20,7 +21,8 @@ data class TodoUiState(
     val isSearchVisible: Boolean = false,
     val isCompletedExpanded: Boolean = true,
     val editingTask: TodoItem? = null,
-    val isEditorSheetOpen: Boolean = false
+    val isEditorSheetOpen: Boolean = false,
+    val progressHistory: List<DailyProgress> = emptyList()
 ) {
     val todayTasks: List<TodoItem>
         get() = tasks.filter { it.dueBucket == DueBucket.TODAY }
@@ -97,9 +99,14 @@ data class DeletedTaskSnapshot(
 
 @Stable
 class TodoListStateHolder(
-    initialState: TodoUiState = TodoUiState()
+    initialState: TodoUiState = TodoUiState(),
+    private val progressHistoryStore: ProgressHistoryStore =
+        InMemoryProgressHistoryStore(currentDateKey()),
+    private val todayProvider: () -> String = ::currentDateKey
 ) {
-    var uiState by mutableStateOf(initialState)
+    var uiState by mutableStateOf(
+        initialState.copy(progressHistory = progressHistoryStore.loadHistory(todayProvider()))
+    )
         private set
 
     fun selectFilter(filter: TaskFilter) {
@@ -133,6 +140,7 @@ class TodoListStateHolder(
                 if (task.id == taskId) task.copy(isCompleted = !task.isCompleted) else task
             }
         )
+        recordTodayProgress()
     }
 
     fun togglePin(taskId: String) {
@@ -214,6 +222,7 @@ class TodoListStateHolder(
             editingTask = null,
             isEditorSheetOpen = false
         )
+        recordTodayProgress()
     }
 
     fun deleteTask(taskId: String): DeletedTaskSnapshot? {
@@ -225,6 +234,7 @@ class TodoListStateHolder(
             editingTask = if (uiState.editingTask?.id == taskId) null else uiState.editingTask,
             isEditorSheetOpen = if (uiState.editingTask?.id == taskId) false else uiState.isEditorSheetOpen
         )
+        recordTodayProgress()
         return DeletedTaskSnapshot(task = target, originalIndex = index)
     }
 
@@ -234,12 +244,14 @@ class TodoListStateHolder(
         val insertIndex = snapshot.originalIndex.coerceIn(0, mutable.size)
         mutable.add(insertIndex, snapshot.task)
         uiState = uiState.copy(tasks = mutable)
+        recordTodayProgress()
     }
 
     fun clearCompleted(): List<TodoItem> {
         val removed = uiState.tasks.filter { it.isCompleted }
         if (removed.isEmpty()) return emptyList()
         uiState = uiState.copy(tasks = uiState.tasks.filterNot { it.isCompleted })
+        recordTodayProgress()
         return removed
     }
 
@@ -248,6 +260,7 @@ class TodoListStateHolder(
         val existingIds = uiState.tasks.mapTo(HashSet()) { it.id }
         val toAdd = tasksToRestore.filterNot { it.id in existingIds }
         uiState = uiState.copy(tasks = uiState.tasks + toAdd)
+        recordTodayProgress()
     }
 
     fun clearFilters() {
@@ -258,9 +271,29 @@ class TodoListStateHolder(
             isSearchVisible = false
         )
     }
+
+    private fun recordTodayProgress() {
+        val todayTasks = uiState.todayTasks
+        uiState = uiState.copy(
+            progressHistory = progressHistoryStore.recordSnapshot(
+                date = todayProvider(),
+                totalCount = todayTasks.size,
+                completedCount = todayTasks.count { it.isCompleted }
+            )
+        )
+    }
 }
 
 @Composable
 fun rememberTodoListStateHolder(
     initialState: TodoUiState = TodoUiState()
-): TodoListStateHolder = remember { TodoListStateHolder(initialState) }
+): TodoListStateHolder {
+    val context = LocalContext.current.applicationContext
+    return remember(context) {
+        val preferences = context.getSharedPreferences("daily_progress_history", 0)
+        TodoListStateHolder(
+            initialState = initialState,
+            progressHistoryStore = SharedPreferencesProgressHistoryStore(preferences)
+        )
+    }
+}

@@ -8,6 +8,7 @@ import com.example.dailylist.ui.model.TodoItem
 import com.example.dailylist.ui.model.TodoPriority
 import com.example.dailylist.ui.screens.isValidEmailAddress
 import com.example.dailylist.ui.screens.isValidPhoneNumber
+import com.example.dailylist.ui.state.InMemoryProgressHistoryStore
 import com.example.dailylist.ui.state.TodoListStateHolder
 import com.example.dailylist.ui.state.TodoUiState
 import org.junit.Assert.assertEquals
@@ -54,6 +55,29 @@ class TodoListStateTest {
         assertEquals(2, state.todayTotalCount)
         assertEquals(1, state.todayCompletedCount)
         assertEquals(0.5f, state.todayProgress, 0.001f)
+    }
+
+    @Test
+    fun `progress history records daily snapshots and includes days without tasks`() {
+        val today = "2026-12-19"
+        val store = InMemoryProgressHistoryStore("2026-12-17")
+        val holder = TodoListStateHolder(
+            initialState = TodoUiState(
+                tasks = listOf(
+                    TodoItem(id = "1", title = "A"),
+                    TodoItem(id = "2", title = "B")
+                )
+            ),
+            progressHistoryStore = store,
+            todayProvider = { today }
+        )
+
+        holder.toggleTaskCompletion("1")
+
+        assertEquals(3, holder.uiState.progressHistory.size)
+        assertEquals("2026-12-17", holder.uiState.progressHistory[0].date)
+        assertEquals(0, holder.uiState.progressHistory[0].totalCount)
+        assertEquals(0.5f, holder.uiState.progressHistory[2].progress, 0.001f)
     }
 
     @Test

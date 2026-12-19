@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.example.dailylist.ui.components.DailySummaryCard
 import com.example.dailylist.ui.components.EmptyTasksState
 import com.example.dailylist.ui.components.FilterStrip
+import com.example.dailylist.ui.components.ProgressHistoryCard
 import com.example.dailylist.ui.components.TaskCard
 import com.example.dailylist.ui.components.TaskEditorSheet
 import com.example.dailylist.ui.icons.DailyListIcons
@@ -260,6 +261,13 @@ fun DailyListScreen(
                     completedToday = state.todayCompletedCount,
                     totalToday = state.todayTotalCount,
                     progress = state.todayProgress,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
+            }
+
+            item(key = "progress_history") {
+                ProgressHistoryCard(
+                    history = state.progressHistory,
                     modifier = Modifier.padding(horizontal = 20.dp)
                 )
             }
