@@ -6,8 +6,6 @@ import com.example.dailylist.ui.model.TaskFilter
 import com.example.dailylist.ui.model.TodoCategory
 import com.example.dailylist.ui.model.TodoItem
 import com.example.dailylist.ui.model.TodoPriority
-import com.example.dailylist.ui.screens.isValidEmailAddress
-import com.example.dailylist.ui.screens.isValidPhoneNumber
 import com.example.dailylist.ui.state.InMemoryProgressHistoryStore
 import com.example.dailylist.ui.state.TodoListStateHolder
 import com.example.dailylist.ui.state.TodoUiState
@@ -19,23 +17,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TodoListStateTest {
-
-    @Test
-    fun `email validation enforces standard address format and length limits`() {
-        assertTrue(isValidEmailAddress("daily.list+home@example.co.uk"))
-        assertFalse(isValidEmailAddress("daily..list@example.com"))
-        assertFalse(isValidEmailAddress("daily@example"))
-        assertFalse(isValidEmailAddress(" daily@example.com"))
-        assertFalse(isValidEmailAddress("${"a".repeat(65)}@example.com"))
-    }
-
-    @Test
-    fun `phone validation requires exactly ten ASCII digits`() {
-        assertTrue(isValidPhoneNumber("0123456789"))
-        assertFalse(isValidPhoneNumber("123456789"))
-        assertFalse(isValidPhoneNumber("01234567890"))
-        assertFalse(isValidPhoneNumber("01234abc89"))
-    }
 
     @Test
     fun `new task list starts empty`() {

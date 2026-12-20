@@ -68,6 +68,7 @@ import java.util.Locale
 @Composable
 fun DailyListScreen(
     stateHolder: TodoListStateHolder = rememberTodoListStateHolder(),
+    userName: String = "",
     modifier: Modifier = Modifier
 ) {
     val state = stateHolder.uiState
@@ -138,10 +139,17 @@ fun DailyListScreen(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "DailyList",
+                            text = if (userName.isBlank()) "DailyList" else "Hi, $userName",
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onBackground
                         )
+                        if (userName.isNotBlank()) {
+                            Text(
+                                text = "DailyList",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
 
                     Box(
