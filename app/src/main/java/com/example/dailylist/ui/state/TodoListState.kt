@@ -12,6 +12,7 @@ import com.example.dailylist.ui.model.TaskFilter
 import com.example.dailylist.ui.model.TodoCategory
 import com.example.dailylist.ui.model.TodoItem
 import com.example.dailylist.ui.model.TodoPriority
+import java.io.File
 
 data class TodoUiState(
     val tasks: List<TodoItem> = emptyList(),
@@ -102,6 +103,7 @@ class TodoListStateHolder(
     initialState: TodoUiState = TodoUiState(),
     private val progressHistoryStore: ProgressHistoryStore =
         InMemoryProgressHistoryStore(currentDateKey()),
+    private val taskStore: TodoTaskStore = InMemoryTodoTaskStore(),
     private val todayProvider: () -> String = ::currentDateKey
 ) {
     var uiState by mutableStateOf(
@@ -140,6 +142,7 @@ class TodoListStateHolder(
                 if (task.id == taskId) task.copy(isCompleted = !task.isCompleted) else task
             }
         )
+        persistTasks()
         recordTodayProgress()
     }
 
@@ -149,6 +152,7 @@ class TodoListStateHolder(
                 if (task.id == taskId) task.copy(isPinned = !task.isPinned) else task
             }
         )
+        persistTasks()
     }
 
     fun toggleSubTask(taskId: String, subTaskId: String) {
@@ -165,6 +169,7 @@ class TodoListStateHolder(
                 }
             }
         )
+        persistTasks()
     }
 
     fun openNewTaskEditor() {
@@ -222,6 +227,7 @@ class TodoListStateHolder(
             editingTask = null,
             isEditorSheetOpen = false
         )
+        persistTasks()
         recordTodayProgress()
     }
 
@@ -234,6 +240,7 @@ class TodoListStateHolder(
             editingTask = if (uiState.editingTask?.id == taskId) null else uiState.editingTask,
             isEditorSheetOpen = if (uiState.editingTask?.id == taskId) false else uiState.isEditorSheetOpen
         )
+        persistTasks()
         recordTodayProgress()
         return DeletedTaskSnapshot(task = target, originalIndex = index)
     }
@@ -244,6 +251,7 @@ class TodoListStateHolder(
         val insertIndex = snapshot.originalIndex.coerceIn(0, mutable.size)
         mutable.add(insertIndex, snapshot.task)
         uiState = uiState.copy(tasks = mutable)
+        persistTasks()
         recordTodayProgress()
     }
 
@@ -251,6 +259,7 @@ class TodoListStateHolder(
         val removed = uiState.tasks.filter { it.isCompleted }
         if (removed.isEmpty()) return emptyList()
         uiState = uiState.copy(tasks = uiState.tasks.filterNot { it.isCompleted })
+        persistTasks()
         recordTodayProgress()
         return removed
     }
@@ -260,6 +269,7 @@ class TodoListStateHolder(
         val existingIds = uiState.tasks.mapTo(HashSet()) { it.id }
         val toAdd = tasksToRestore.filterNot { it.id in existingIds }
         uiState = uiState.copy(tasks = uiState.tasks + toAdd)
+        persistTasks()
         recordTodayProgress()
     }
 
@@ -270,6 +280,10 @@ class TodoListStateHolder(
             searchQuery = "",
             isSearchVisible = false
         )
+    }
+
+    private fun persistTasks() {
+        taskStore.saveTasks(uiState.tasks)
     }
 
     private fun recordTodayProgress() {
@@ -291,9 +305,16 @@ fun rememberTodoListStateHolder(
     val context = LocalContext.current.applicationContext
     return remember(context) {
         val preferences = context.getSharedPreferences("daily_progress_history", 0)
+        val taskStore = FileTodoTaskStore(File(context.filesDir, FileTodoTaskStore.FILE_NAME))
+        val hydratedState = if (initialState.tasks.isEmpty()) {
+            initialState.copy(tasks = taskStore.loadTasks())
+        } else {
+            initialState
+        }
         TodoListStateHolder(
-            initialState = initialState,
-            progressHistoryStore = SharedPreferencesProgressHistoryStore(preferences)
+            initialState = hydratedState,
+            progressHistoryStore = SharedPreferencesProgressHistoryStore(preferences),
+            taskStore = taskStore
         )
     }
 }

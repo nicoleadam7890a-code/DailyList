@@ -117,7 +117,7 @@ fun ProgressHistoryCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "${history.size} days",
+                    text = if (history.size == 1) "1 day" else "${history.size} days",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

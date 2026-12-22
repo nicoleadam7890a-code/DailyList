@@ -11,8 +11,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,19 +32,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.dailylist.ui.icons.DailyListIcons
+import com.example.dailylist.ui.theme.DailyListTheme
 
 @Composable
 fun NameEntryScreen(
     onContinue: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var name by rememberSaveable { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
     var submitted by rememberSaveable { mutableStateOf(false) }
-    val trimmedName = name.trim()
+    val trimmedUsername = username.trim()
+
+    fun submit() {
+        submitted = true
+        if (trimmedUsername.isNotEmpty()) {
+            onContinue(trimmedUsername)
+        }
+    }
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -50,6 +61,7 @@ fun NameEntryScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .systemBarsPadding()
                 .imePadding()
                 .padding(horizontal = 28.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -77,7 +89,7 @@ fun NameEntryScreen(
             )
             Spacer(modifier = Modifier.height(42.dp))
             Text(
-                text = "What should we call you?",
+                text = "What's your username?",
                 modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
@@ -86,7 +98,7 @@ fun NameEntryScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Enter your name to personalize your home page.",
+                text = "Enter your username to save and personalize your home page.",
                 modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -94,14 +106,15 @@ fun NameEntryScreen(
             )
             Spacer(modifier = Modifier.height(24.dp))
             OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
+                value = username,
+                onValueChange = { username = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Your name") },
+                label = { Text("Username") },
+                placeholder = { Text("e.g. Aditya") },
                 singleLine = true,
-                isError = submitted && trimmedName.isEmpty(),
-                supportingText = if (submitted && trimmedName.isEmpty()) {
-                    { Text("Enter your name to continue.") }
+                isError = submitted && trimmedUsername.isEmpty(),
+                supportingText = if (submitted && trimmedUsername.isEmpty()) {
+                    { Text("Enter your username to continue.") }
                 } else {
                     null
                 },
@@ -109,14 +122,14 @@ fun NameEntryScreen(
                     capitalization = KeyboardCapitalization.Words,
                     imeAction = ImeAction.Done
                 ),
+                keyboardActions = KeyboardActions(
+                    onDone = { submit() }
+                ),
                 shape = RoundedCornerShape(14.dp)
             )
             Spacer(modifier = Modifier.height(20.dp))
             Button(
-                onClick = {
-                    submitted = true
-                    if (trimmedName.isNotEmpty()) onContinue(trimmedName)
-                },
+                onClick = ::submit,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp),
@@ -129,5 +142,13 @@ fun NameEntryScreen(
                 )
             }
         }
+    }
+}
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+private fun NameEntryScreenPreview() {
+    DailyListTheme {
+        NameEntryScreen(onContinue = {})
     }
 }

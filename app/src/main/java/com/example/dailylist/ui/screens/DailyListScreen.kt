@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.dailylist.ui.components.DailySummaryCard
@@ -131,7 +132,11 @@ fun DailyListScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                    ) {
                         Text(
                             text = formattedDate.uppercase(Locale.getDefault()),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -141,7 +146,9 @@ fun DailyListScreen(
                         Text(
                             text = if (userName.isBlank()) "DailyList" else "Hi, $userName",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (userName.isNotBlank()) {
                             Text(
@@ -465,7 +472,7 @@ private fun SectionHeader(
 @Composable
 private fun DailyListScreenLightPreview() {
     DailyListTheme(darkTheme = false) {
-        DailyListScreen()
+        DailyListScreen(userName = "Aditya")
     }
 }
 
@@ -473,6 +480,6 @@ private fun DailyListScreenLightPreview() {
 @Composable
 private fun DailyListScreenDarkPreview() {
     DailyListTheme(darkTheme = true) {
-        DailyListScreen()
+        DailyListScreen(userName = "Aditya")
     }
 }
