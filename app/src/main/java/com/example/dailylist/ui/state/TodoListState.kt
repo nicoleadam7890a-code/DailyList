@@ -23,7 +23,8 @@ data class TodoUiState(
     val isCompletedExpanded: Boolean = true,
     val editingTask: TodoItem? = null,
     val isEditorSheetOpen: Boolean = false,
-    val progressHistory: List<DailyProgress> = emptyList()
+    val progressHistory: List<DailyProgress> = emptyList(),
+    val currentDate: String = currentDateKey()
 ) {
     val todayTasks: List<TodoItem>
         get() = tasks.filter { it.dueBucket == DueBucket.TODAY }
@@ -104,12 +105,84 @@ class TodoListStateHolder(
     private val progressHistoryStore: ProgressHistoryStore =
         InMemoryProgressHistoryStore(currentDateKey()),
     private val taskStore: TodoTaskStore = InMemoryTodoTaskStore(),
+    private val refreshStore: DailyRefreshStore = InMemoryDailyRefreshStore(),
     private val todayProvider: () -> String = ::currentDateKey
 ) {
     var uiState by mutableStateOf(
-        initialState.copy(progressHistory = progressHistoryStore.loadHistory(todayProvider()))
+        initialState.copy(
+            currentDate = todayProvider(),
+            progressHistory = progressHistoryStore.loadHistory(todayProvider())
+        )
     )
         private set
+
+    init {
+        refreshForNewDayIfNeeded()
+    }
+
+    fun refreshForNewDayIfNeeded(): Boolean {
+        val today = todayProvider()
+        val lastActive = refreshStore.loadLastActiveDate()
+
+        if (lastActive == null) {
+            refreshStore.saveLastActiveDate(today)
+            uiState = uiState.copy(
+                currentDate = today,
+                progressHistory = progressHistoryStore.loadHistory(today)
+            )
+            return false
+        }
+
+        if (lastActive == today) {
+            if (uiState.currentDate != today) {
+                uiState = uiState.copy(
+                    currentDate = today,
+                    progressHistory = progressHistoryStore.loadHistory(today)
+                )
+            }
+            return false
+        }
+
+        // Preserve the previous active day's final completion counts before refreshing.
+        val previousTodayTasks = uiState.tasks.filter { it.dueBucket == DueBucket.TODAY }
+        progressHistoryStore.recordSnapshot(
+            date = lastActive,
+            totalCount = previousTodayTasks.size,
+            completedCount = previousTodayTasks.count { it.isCompleted }
+        )
+
+        // Reset TODAY tasks (and subtasks) for the new day and promote TOMORROW tasks into TODAY.
+        val refreshedTasks = uiState.tasks.map { task ->
+            when (task.dueBucket) {
+                DueBucket.TODAY -> task.copy(
+                    isCompleted = false,
+                    subtasks = task.subtasks.map { it.copy(isDone = false) }
+                )
+                DueBucket.TOMORROW -> task.copy(
+                    dueBucket = DueBucket.TODAY,
+                    isCompleted = false,
+                    subtasks = task.subtasks.map { it.copy(isDone = false) }
+                )
+                else -> task
+            }
+        }
+
+        val newTodayTasks = refreshedTasks.filter { it.dueBucket == DueBucket.TODAY }
+        refreshStore.saveLastActiveDate(today)
+        taskStore.saveTasks(refreshedTasks)
+        val updatedHistory = progressHistoryStore.recordSnapshot(
+            date = today,
+            totalCount = newTodayTasks.size,
+            completedCount = 0
+        )
+
+        uiState = uiState.copy(
+            tasks = refreshedTasks,
+            currentDate = today,
+            progressHistory = updatedHistory
+        )
+        return true
+    }
 
     fun selectFilter(filter: TaskFilter) {
         uiState = uiState.copy(selectedFilter = filter)
@@ -314,7 +387,8 @@ fun rememberTodoListStateHolder(
         TodoListStateHolder(
             initialState = hydratedState,
             progressHistoryStore = SharedPreferencesProgressHistoryStore(preferences),
-            taskStore = taskStore
+            taskStore = taskStore,
+            refreshStore = SharedPreferencesDailyRefreshStore(preferences)
         )
     }
 }

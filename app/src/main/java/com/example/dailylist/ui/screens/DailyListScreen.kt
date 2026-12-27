@@ -41,8 +41,13 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,8 +66,10 @@ import com.example.dailylist.ui.model.TaskFilter
 import com.example.dailylist.ui.state.TodoListStateHolder
 import com.example.dailylist.ui.state.rememberTodoListStateHolder
 import com.example.dailylist.ui.theme.DailyListTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -75,9 +82,30 @@ fun DailyListScreen(
     val state = stateHolder.uiState
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    val formattedDate = remember {
-        SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date())
+    // Refresh tasks, progress history, and date header whenever the app returns to foreground.
+    DisposableEffect(lifecycleOwner, stateHolder) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                stateHolder.refreshForNewDayIfNeeded()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Automatically roll over at local midnight while the screen remains open.
+    LaunchedEffect(state.currentDate, stateHolder) {
+        val waitMillis = millisUntilNextMidnight()
+        delay(waitMillis)
+        stateHolder.refreshForNewDayIfNeeded()
+    }
+
+    val formattedDate = remember(state.currentDate) {
+        formatHeaderDate(state.currentDate)
     }
 
     fun handleDeleteWithUndo(taskId: String) {
@@ -482,4 +510,23 @@ private fun DailyListScreenDarkPreview() {
     DailyListTheme(darkTheme = true) {
         DailyListScreen(userName = "Aditya")
     }
+}
+
+private fun formatHeaderDate(dateKey: String): String {
+    val parsed = runCatching {
+        SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }.parse(dateKey)
+    }.getOrNull() ?: Date()
+    return SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(parsed)
+}
+
+private fun millisUntilNextMidnight(): Long {
+    val now = Calendar.getInstance()
+    val nextMidnight = Calendar.getInstance().apply {
+        add(Calendar.DAY_OF_YEAR, 1)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 1)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return (nextMidnight.timeInMillis - now.timeInMillis).coerceAtLeast(1_000L)
 }
