@@ -75,6 +75,7 @@ internal object TodoJsonCodec {
                 append("\"dueTime\":null,")
             }
             append("\"isPinned\":").append(task.isPinned).append(',')
+            append("\"completedAtMillis\":").append(task.completedAtMillis ?: "null").append(',')
             append("\"subtasks\":[")
             task.subtasks.forEachIndexed { subIndex, sub ->
                 if (subIndex > 0) append(',')
@@ -107,6 +108,7 @@ internal object TodoJsonCodec {
                 ?: DueBucket.TODAY
             val dueTime = obj["dueTime"] as? String
             val isPinned = obj["isPinned"] as? Boolean ?: false
+            val completedAtMillis = (obj["completedAtMillis"] as? Number)?.toLong()
             val subtasksRaw = obj["subtasks"] as? List<*> ?: emptyList<Any>()
             val subtasks = subtasksRaw.mapNotNull { subEntry ->
                 val subObj = subEntry as? Map<*, *> ?: return@mapNotNull null
@@ -129,6 +131,7 @@ internal object TodoJsonCodec {
                 dueBucket = dueBucket,
                 dueTime = dueTime,
                 isPinned = isPinned,
+                completedAtMillis = completedAtMillis,
                 subtasks = subtasks
             )
         }
@@ -174,8 +177,18 @@ private class MiniJsonParser(private val input: String) {
             't' -> parseLiteral("true", true)
             'f' -> parseLiteral("false", false)
             'n' -> parseLiteral("null", null)
+            '-', in '0'..'9' -> parseLong()
             else -> throw IllegalArgumentException("Unexpected character '${input[index]}' at index $index")
         }
+    }
+
+    private fun parseLong(): Long {
+        val start = index
+        if (peek('-')) index++
+        while (index < input.length && input[index].isDigit()) {
+            index++
+        }
+        return input.substring(start, index).toLong()
     }
 
     private fun parseObject(): Map<String, Any?> {

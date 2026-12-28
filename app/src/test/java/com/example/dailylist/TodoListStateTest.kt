@@ -183,4 +183,25 @@ class TodoListStateTest {
         holder.restoreTasks(removed)
         assertEquals(2, holder.uiState.tasks.size)
     }
+
+    @Test
+    fun `toggleTaskCompletion records completion time and clears it when unchecked`() {
+        var fakeNow = 1_798_465_843_000L
+        val holder = TodoListStateHolder(
+            initialState = TodoUiState(
+                tasks = listOf(TodoItem(id = "t1", title = "Finish UI"))
+            ),
+            nowProvider = { fakeNow }
+        )
+
+        assertNull(holder.uiState.tasks.first().completedAtMillis)
+
+        holder.toggleTaskCompletion("t1")
+        assertTrue(holder.uiState.tasks.first().isCompleted)
+        assertEquals(fakeNow, holder.uiState.tasks.first().completedAtMillis)
+
+        holder.toggleTaskCompletion("t1")
+        assertFalse(holder.uiState.tasks.first().isCompleted)
+        assertNull(holder.uiState.tasks.first().completedAtMillis)
+    }
 }

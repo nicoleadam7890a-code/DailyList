@@ -44,7 +44,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -56,6 +55,9 @@ import com.example.dailylist.ui.icons.DailyListIcons
 import com.example.dailylist.ui.model.SubTask
 import com.example.dailylist.ui.model.TodoItem
 import com.example.dailylist.ui.model.TodoPriority
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -84,58 +86,64 @@ fun TaskCard(
         enableDismissFromStartToEnd = false,
         enableDismissFromEndToStart = true,
         backgroundContent = {
+            val isSwiping = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart
             val isTriggered = dismissState.targetValue == SwipeToDismissBoxValue.EndToStart
-            val bg by animateColorAsState(
-                targetValue = if (isTriggered) {
-                    MaterialTheme.colorScheme.error
+            if (isSwiping) {
+                val bg by animateColorAsState(
+                    targetValue = if (isTriggered) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.errorContainer
+                    },
+                    label = "swipe_bg"
+                )
+                val iconTint = if (isTriggered) {
+                    MaterialTheme.colorScheme.onError
                 } else {
-                    MaterialTheme.colorScheme.errorContainer
-                },
-                label = "swipe_bg"
-            )
-            val iconTint = if (isTriggered) {
-                MaterialTheme.colorScheme.onError
-            } else {
-                MaterialTheme.colorScheme.onErrorContainer
-            }
+                    MaterialTheme.colorScheme.onErrorContainer
+                }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(bg)
-                    .padding(horizontal = 22.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(bg)
+                        .padding(horizontal = 22.dp),
+                    contentAlignment = Alignment.CenterEnd
                 ) {
-                    Text(
-                        text = "Delete",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = iconTint
-                    )
-                    Icon(
-                        imageVector = DailyListIcons.Trash,
-                        contentDescription = "Delete task",
-                        tint = iconTint,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Delete",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = iconTint
+                        )
+                        Icon(
+                            imageVector = DailyListIcons.Trash,
+                            contentDescription = "Delete task",
+                            tint = iconTint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
     ) {
-        val cardAlpha by animateFloatAsState(
-            targetValue = if (task.isCompleted) 0.72f else 1f,
-            label = "card_alpha"
-        )
         val priorityAccent = task.priority.accentColor()
+        val cardColor by animateColorAsState(
+            targetValue = if (task.isCompleted) {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+            label = "card_color"
+        )
 
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .alpha(cardAlpha)
                 .border(
                     width = 1.dp,
                     color = if (task.isPinned && !task.isCompleted) {
@@ -148,7 +156,7 @@ fun TaskCard(
                 .clip(RoundedCornerShape(18.dp))
                 .clickable(onClick = onClick),
             shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surface
+            color = cardColor
         ) {
             Column(
                 modifier = Modifier
@@ -258,6 +266,24 @@ fun TaskCard(
                                 )
                             }
 
+                            // Completed timestamp chip
+                            val completedAt = task.completedAtMillis
+                            if (task.isCompleted && completedAt != null) {
+                                MetadataPill(
+                                    text = "Done · ${formatCompletionTime(completedAt)}",
+                                    containerColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f),
+                                    contentColor = MaterialTheme.colorScheme.tertiary,
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = DailyListIcons.Clock,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.tertiary,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                )
+                            }
+
                             // Subtasks progress chip (tappable to expand inline)
                             if (task.subtasks.isNotEmpty()) {
                                 val doneCount = task.subtasks.count { it.isDone }
@@ -279,24 +305,41 @@ fun TaskCard(
                         }
                     }
 
-                    IconButton(
-                        onClick = onTogglePin,
-                        modifier = Modifier.size(32.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Icon(
-                            imageVector = if (task.isPinned) {
-                                DailyListIcons.StarFilled
-                            } else {
-                                DailyListIcons.StarOutline
-                            },
-                            contentDescription = if (task.isPinned) "Unpin task" else "Pin task",
-                            tint = if (task.isPinned) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                            },
-                            modifier = Modifier.size(18.dp)
-                        )
+                        IconButton(
+                            onClick = onTogglePin,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (task.isPinned) {
+                                    DailyListIcons.StarFilled
+                                } else {
+                                    DailyListIcons.StarOutline
+                                },
+                                contentDescription = if (task.isPinned) "Unpin task" else "Pin task",
+                                tint = if (task.isPinned) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                },
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onDelete,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = DailyListIcons.Trash,
+                                contentDescription = "Delete task",
+                                tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
 
@@ -455,3 +498,6 @@ private fun InlineSubTaskRow(
         )
     }
 }
+
+private fun formatCompletionTime(timestampMillis: Long): String =
+    SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(timestampMillis))

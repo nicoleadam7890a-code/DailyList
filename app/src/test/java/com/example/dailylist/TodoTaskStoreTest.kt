@@ -34,6 +34,7 @@ class TodoTaskStoreTest {
                 dueBucket = DueBucket.TODAY,
                 dueTime = "6:00 PM",
                 isPinned = true,
+                completedAtMillis = 1_798_465_843_000L,
                 subtasks = listOf(
                     SubTask(id = "s1", title = "Chapter 1", isDone = true),
                     SubTask(id = "s2", title = "Chapter 2", isDone = false)

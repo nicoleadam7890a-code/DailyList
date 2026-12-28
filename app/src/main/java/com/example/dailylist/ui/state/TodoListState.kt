@@ -106,7 +106,8 @@ class TodoListStateHolder(
         InMemoryProgressHistoryStore(currentDateKey()),
     private val taskStore: TodoTaskStore = InMemoryTodoTaskStore(),
     private val refreshStore: DailyRefreshStore = InMemoryDailyRefreshStore(),
-    private val todayProvider: () -> String = ::currentDateKey
+    private val todayProvider: () -> String = ::currentDateKey,
+    private val nowProvider: () -> Long = System::currentTimeMillis
 ) {
     var uiState by mutableStateOf(
         initialState.copy(
@@ -156,11 +157,13 @@ class TodoListStateHolder(
             when (task.dueBucket) {
                 DueBucket.TODAY -> task.copy(
                     isCompleted = false,
+                    completedAtMillis = null,
                     subtasks = task.subtasks.map { it.copy(isDone = false) }
                 )
                 DueBucket.TOMORROW -> task.copy(
                     dueBucket = DueBucket.TODAY,
                     isCompleted = false,
+                    completedAtMillis = null,
                     subtasks = task.subtasks.map { it.copy(isDone = false) }
                 )
                 else -> task
@@ -210,9 +213,18 @@ class TodoListStateHolder(
     }
 
     fun toggleTaskCompletion(taskId: String) {
+        val now = nowProvider()
         uiState = uiState.copy(
             tasks = uiState.tasks.map { task ->
-                if (task.id == taskId) task.copy(isCompleted = !task.isCompleted) else task
+                if (task.id == taskId) {
+                    val nextCompleted = !task.isCompleted
+                    task.copy(
+                        isCompleted = nextCompleted,
+                        completedAtMillis = if (nextCompleted) now else null
+                    )
+                } else {
+                    task
+                }
             }
         )
         persistTasks()
@@ -283,6 +295,11 @@ class TodoListStateHolder(
         val cleanedTask = draft.copy(
             title = trimmedTitle,
             notes = draft.notes.trim(),
+            completedAtMillis = if (draft.isCompleted) {
+                draft.completedAtMillis ?: nowProvider()
+            } else {
+                null
+            },
             subtasks = draft.subtasks.filter { it.title.isNotBlank() }.map {
                 it.copy(title = it.title.trim())
             }

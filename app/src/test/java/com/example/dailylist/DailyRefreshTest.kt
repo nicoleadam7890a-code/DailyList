@@ -28,6 +28,7 @@ class DailyRefreshTest {
                 title = "Morning workout",
                 dueBucket = DueBucket.TODAY,
                 isCompleted = true,
+                completedAtMillis = 1_798_465_843_000L,
                 subtasks = listOf(SubTask(id = "s1", title = "Warm up", isDone = true))
             ),
             TodoItem(
@@ -72,9 +73,10 @@ class DailyRefreshTest {
         assertEquals(1, yesterday.completedCount)
         assertEquals(2, yesterday.totalCount)
 
-        // TODAY tasks are unchecked (including subtasks)
+        // TODAY tasks are unchecked (including subtasks) and completion time is cleared
         val daily1 = holder.uiState.tasks.first { it.id == "daily-1" }
         assertFalse(daily1.isCompleted)
+        assertEquals(null, daily1.completedAtMillis)
         assertFalse(daily1.subtasks.first().isDone)
 
         // TOMORROW task promoted to TODAY
