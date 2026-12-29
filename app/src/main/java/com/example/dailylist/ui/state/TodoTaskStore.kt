@@ -74,6 +74,7 @@ internal object TodoJsonCodec {
             } else {
                 append("\"dueTime\":null,")
             }
+            append("\"alarmEnabled\":").append(task.alarmEnabled).append(',')
             append("\"isPinned\":").append(task.isPinned).append(',')
             append("\"completedAtMillis\":").append(task.completedAtMillis ?: "null").append(',')
             append("\"subtasks\":[")
@@ -107,6 +108,7 @@ internal object TodoJsonCodec {
             val dueBucket = DueBucket.entries.firstOrNull { it.name == obj["dueBucket"] as? String }
                 ?: DueBucket.TODAY
             val dueTime = obj["dueTime"] as? String
+            val alarmEnabled = obj["alarmEnabled"] as? Boolean ?: true
             val isPinned = obj["isPinned"] as? Boolean ?: false
             val completedAtMillis = (obj["completedAtMillis"] as? Number)?.toLong()
             val subtasksRaw = obj["subtasks"] as? List<*> ?: emptyList<Any>()
@@ -130,6 +132,7 @@ internal object TodoJsonCodec {
                 category = category,
                 dueBucket = dueBucket,
                 dueTime = dueTime,
+                alarmEnabled = alarmEnabled,
                 isPinned = isPinned,
                 completedAtMillis = completedAtMillis,
                 subtasks = subtasks

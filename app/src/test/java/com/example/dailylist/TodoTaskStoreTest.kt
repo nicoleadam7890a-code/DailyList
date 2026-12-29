@@ -33,6 +33,7 @@ class TodoTaskStoreTest {
                 category = TodoCategory.LEARNING,
                 dueBucket = DueBucket.TODAY,
                 dueTime = "6:00 PM",
+                alarmEnabled = false,
                 isPinned = true,
                 completedAtMillis = 1_798_465_843_000L,
                 subtasks = listOf(

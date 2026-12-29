@@ -7,6 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.example.dailylist.alarm.AndroidTaskAlarmController
+import com.example.dailylist.alarm.NoOpTaskAlarmController
+import com.example.dailylist.alarm.TaskAlarmController
 import com.example.dailylist.ui.model.DueBucket
 import com.example.dailylist.ui.model.TaskFilter
 import com.example.dailylist.ui.model.TodoCategory
@@ -106,6 +109,7 @@ class TodoListStateHolder(
         InMemoryProgressHistoryStore(currentDateKey()),
     private val taskStore: TodoTaskStore = InMemoryTodoTaskStore(),
     private val refreshStore: DailyRefreshStore = InMemoryDailyRefreshStore(),
+    private val alarmController: TaskAlarmController = NoOpTaskAlarmController,
     private val todayProvider: () -> String = ::currentDateKey,
     private val nowProvider: () -> Long = System::currentTimeMillis
 ) {
@@ -119,6 +123,17 @@ class TodoListStateHolder(
 
     init {
         refreshForNewDayIfNeeded()
+        alarmController.syncAll(uiState.tasks)
+    }
+
+    fun reloadTasksFromStore() {
+        val stored = taskStore.loadTasks()
+        if (stored != uiState.tasks) {
+            uiState = uiState.copy(
+                tasks = stored,
+                progressHistory = progressHistoryStore.loadHistory(todayProvider())
+            )
+        }
     }
 
     fun refreshForNewDayIfNeeded(): Boolean {
@@ -184,6 +199,7 @@ class TodoListStateHolder(
             currentDate = today,
             progressHistory = updatedHistory
         )
+        alarmController.syncAll(refreshedTasks)
         return true
     }
 
@@ -228,6 +244,7 @@ class TodoListStateHolder(
             }
         )
         persistTasks()
+        uiState.tasks.firstOrNull { it.id == taskId }?.let(alarmController::schedule)
         recordTodayProgress()
     }
 
@@ -318,6 +335,7 @@ class TodoListStateHolder(
             isEditorSheetOpen = false
         )
         persistTasks()
+        alarmController.schedule(cleanedTask)
         recordTodayProgress()
     }
 
@@ -331,6 +349,7 @@ class TodoListStateHolder(
             isEditorSheetOpen = if (uiState.editingTask?.id == taskId) false else uiState.isEditorSheetOpen
         )
         persistTasks()
+        alarmController.cancel(taskId)
         recordTodayProgress()
         return DeletedTaskSnapshot(task = target, originalIndex = index)
     }
@@ -342,6 +361,7 @@ class TodoListStateHolder(
         mutable.add(insertIndex, snapshot.task)
         uiState = uiState.copy(tasks = mutable)
         persistTasks()
+        alarmController.schedule(snapshot.task)
         recordTodayProgress()
     }
 
@@ -350,6 +370,7 @@ class TodoListStateHolder(
         if (removed.isEmpty()) return emptyList()
         uiState = uiState.copy(tasks = uiState.tasks.filterNot { it.isCompleted })
         persistTasks()
+        removed.forEach { alarmController.cancel(it.id) }
         recordTodayProgress()
         return removed
     }
@@ -360,6 +381,7 @@ class TodoListStateHolder(
         val toAdd = tasksToRestore.filterNot { it.id in existingIds }
         uiState = uiState.copy(tasks = uiState.tasks + toAdd)
         persistTasks()
+        toAdd.forEach(alarmController::schedule)
         recordTodayProgress()
     }
 
@@ -405,7 +427,8 @@ fun rememberTodoListStateHolder(
             initialState = hydratedState,
             progressHistoryStore = SharedPreferencesProgressHistoryStore(preferences),
             taskStore = taskStore,
-            refreshStore = SharedPreferencesDailyRefreshStore(preferences)
+            refreshStore = SharedPreferencesDailyRefreshStore(preferences),
+            alarmController = AndroidTaskAlarmController(context)
         )
     }
 }

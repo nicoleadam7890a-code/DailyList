@@ -215,10 +215,12 @@ fun TaskCard(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             // Due date + time chip
-                            val dueText = if (task.dueTime != null) {
-                                "${task.dueBucket.label} · ${task.dueTime}"
-                            } else {
-                                task.dueBucket.label
+                            val dueText = when {
+                                task.dueTime != null && task.alarmEnabled && !task.isCompleted ->
+                                    "${task.dueBucket.label} · ${task.dueTime} · Alarm"
+                                task.dueTime != null ->
+                                    "${task.dueBucket.label} · ${task.dueTime}"
+                                else -> task.dueBucket.label
                             }
                             MetadataPill(
                                 text = dueText,
@@ -226,9 +228,17 @@ fun TaskCard(
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = DailyListIcons.Calendar,
+                                        imageVector = if (task.dueTime != null && task.alarmEnabled && !task.isCompleted) {
+                                            DailyListIcons.Clock
+                                        } else {
+                                            DailyListIcons.Calendar
+                                        },
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = if (task.dueTime != null && task.alarmEnabled && !task.isCompleted) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         modifier = Modifier.size(12.dp)
                                     )
                                 }

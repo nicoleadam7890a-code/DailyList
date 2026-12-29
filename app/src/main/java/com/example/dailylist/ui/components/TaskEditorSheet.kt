@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -33,9 +34,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,12 +54,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.example.dailylist.alarm.TaskAlarmScheduler
 import com.example.dailylist.ui.icons.DailyListIcons
 import com.example.dailylist.ui.model.DueBucket
 import com.example.dailylist.ui.model.SubTask
 import com.example.dailylist.ui.model.TodoCategory
 import com.example.dailylist.ui.model.TodoItem
 import com.example.dailylist.ui.model.TodoPriority
+import java.util.Calendar
 
 private val TimePresets = listOf(null, "9:00 AM", "12:30 PM", "3:00 PM", "6:00 PM", "8:30 PM")
 
@@ -76,6 +82,8 @@ fun TaskEditorSheet(
     var category by remember(initialTask.id) { mutableStateOf(initialTask.category) }
     var dueBucket by remember(initialTask.id) { mutableStateOf(initialTask.dueBucket) }
     var dueTime by remember(initialTask.id) { mutableStateOf(initialTask.dueTime) }
+    var alarmEnabled by remember(initialTask.id) { mutableStateOf(initialTask.alarmEnabled) }
+    var showCustomTimePicker by remember(initialTask.id) { mutableStateOf(false) }
     var isPinned by remember(initialTask.id) { mutableStateOf(initialTask.isPinned) }
     var subtasks by remember(initialTask.id) { mutableStateOf(initialTask.subtasks) }
     var newSubtaskTitle by remember(initialTask.id) { mutableStateOf("") }
@@ -104,6 +112,7 @@ fun TaskEditorSheet(
                 category = category,
                 dueBucket = dueBucket,
                 dueTime = dueTime,
+                alarmEnabled = if (dueTime != null) alarmEnabled else false,
                 isPinned = isPinned,
                 subtasks = finalSubtasks
             )
@@ -213,18 +222,96 @@ fun TaskEditorSheet(
                 }
             }
 
-            // Quick time presets
+            // Quick time presets + custom time picker
             EditorSection(title = "Time") {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    TimePresets.forEach { preset ->
+                val isCustomTime = dueTime != null && dueTime !in TimePresets
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TimePresets.forEach { preset ->
+                            ChoiceChip(
+                                label = preset ?: "Anytime",
+                                selected = dueTime == preset,
+                                onClick = {
+                                    dueTime = preset
+                                    if (preset == null) {
+                                        alarmEnabled = false
+                                    } else if (!alarmEnabled && initialTask.dueTime == null) {
+                                        alarmEnabled = true
+                                    }
+                                }
+                            )
+                        }
+
                         ChoiceChip(
-                            label = preset ?: "Anytime",
-                            selected = dueTime == preset,
-                            onClick = { dueTime = preset }
+                            label = if (isCustomTime) "${dueTime} · Edit" else "Custom...",
+                            selected = isCustomTime,
+                            onClick = { showCustomTimePicker = true }
                         )
+                    }
+
+                    if (dueTime != null) {
+                        val isPastToday = TaskAlarmScheduler.computeNextTriggerMillis(
+                            dueBucket = dueBucket,
+                            dueTime = dueTime,
+                            isCompleted = false,
+                            alarmEnabled = true
+                        ) == null && dueBucket == DueBucket.TODAY
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                .clickable { alarmEnabled = !alarmEnabled }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = DailyListIcons.Clock,
+                                    contentDescription = null,
+                                    tint = if (alarmEnabled) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = "Ring alarm at $dueTime",
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (isPastToday && alarmEnabled) {
+                                            "Time passed today — pick a later time or Tomorrow"
+                                        } else if (alarmEnabled) {
+                                            "Plays alarm sound & vibrates when due"
+                                        } else {
+                                            "Alarm is muted for this task"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Switch(
+                                checked = alarmEnabled,
+                                onCheckedChange = { alarmEnabled = it }
+                            )
+                        }
                     }
                 }
             }
@@ -410,6 +497,54 @@ fun TaskEditorSheet(
                 }
             }
         }
+    }
+
+    if (showCustomTimePicker) {
+        val now = remember { Calendar.getInstance() }
+        val initialParsed = remember(dueTime) { TaskAlarmScheduler.parseTimeOfDay(dueTime) }
+        val timePickerState = rememberTimePickerState(
+            initialHour = initialParsed?.first ?: now.get(Calendar.HOUR_OF_DAY),
+            initialMinute = initialParsed?.second ?: now.get(Calendar.MINUTE),
+            is24Hour = false
+        )
+
+        AlertDialog(
+            onDismissRequest = { showCustomTimePicker = false },
+            title = {
+                Text(
+                    text = "Set custom time",
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
+            text = {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TimePicker(state = timePickerState)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        dueTime = TaskAlarmScheduler.formatTimeOfDay(
+                            hour24 = timePickerState.hour,
+                            minute = timePickerState.minute
+                        )
+                        alarmEnabled = true
+                        showCustomTimePicker = false
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Set Time")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomTimePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

@@ -65,6 +65,7 @@ data class TodoItem(
     val category: TodoCategory = TodoCategory.PERSONAL,
     val dueBucket: DueBucket = DueBucket.TODAY,
     val dueTime: String? = null,
+    val alarmEnabled: Boolean = true,
     val isPinned: Boolean = false,
     val completedAtMillis: Long? = null,
     val subtasks: List<SubTask> = emptyList()

@@ -1,6 +1,11 @@
 package com.example.dailylist.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -51,10 +56,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.dailylist.ui.components.DailySummaryCard
 import com.example.dailylist.ui.components.EmptyTasksState
 import com.example.dailylist.ui.components.FilterStrip
@@ -83,11 +90,17 @@ fun DailyListScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
 
-    // Refresh tasks, progress history, and date header whenever the app returns to foreground.
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { }
+
+    // Refresh tasks (in case an alarm action marked one done), progress history, and date header on resume.
     DisposableEffect(lifecycleOwner, stateHolder) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                stateHolder.reloadTasksFromStore()
                 stateHolder.refreshForNewDayIfNeeded()
             }
         }
@@ -455,7 +468,18 @@ fun DailyListScreen(
             initialTask = editingTask,
             isExistingTask = isExisting,
             onDismiss = stateHolder::dismissEditor,
-            onSave = stateHolder::saveTask,
+            onSave = { savedDraft ->
+                stateHolder.saveTask(savedDraft)
+                if (savedDraft.dueTime != null && savedDraft.alarmEnabled &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
             onDelete = if (isExisting) {
                 { handleDeleteWithUndo(editingTask.id) }
             } else {
